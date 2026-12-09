@@ -29,6 +29,7 @@ our $metadata = {
 };
 
 use Module::Metadata;
+use Koha::Database;
 use Koha::Schema;
 BEGIN {
     my $path = Module::Metadata->find_module_by_name(__PACKAGE__);
@@ -47,8 +48,23 @@ BEGIN {
     Koha::Schema->register_class(KohaPluginComBywatersolutionsContractsContract => 'Koha::Schema::Result::KohaPluginComBywatersolutionsContractsContract');
     Koha::Schema->register_class(KohaPluginComBywatersolutionsContractsPermission => 'Koha::Schema::Result::KohaPluginComBywatersolutionsContractsPermission');
     Koha::Schema->register_class(KohaPluginComBywatersolutionsContractsResource => 'Koha::Schema::Result::KohaPluginComBywatersolutionsContractsResource');
-    # force a refresh of the database handle so that it includes the new classes
-    Koha::Database->schema({ new => 1 });
+    # Register them in the schema in use too, instead of replacing it with
+    # Koha::Database->schema({ new => 1 }): the plugin can be compiled again
+    # while it is in use (e.g. when Koha installs or upgrades plugins), and the
+    # transaction in progress, if any, would be lost, its locks blocking the
+    # new connection
+    my $schema = Koha::Database->schema;
+    for my $moniker (
+        qw(
+            KohaPluginComBywatersolutionsContractsContract
+            KohaPluginComBywatersolutionsContractsPermission
+            KohaPluginComBywatersolutionsContractsResource
+        )
+        )
+    {
+        $schema->register_source( $moniker => Koha::Schema->source($moniker) )
+            unless grep { $_ eq $moniker } $schema->sources;
+    }
 }
 
 
